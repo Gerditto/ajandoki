@@ -28,7 +28,7 @@ export async function createInvite(_prev: GroupState, formData: FormData): Promi
   const supabase = await createClient();
   const expires = new Date(Date.now() + 14 * 24 * 3600 * 1000).toISOString();
   const { data, error } = await supabase.rpc('create_invite', { p_group: groupId, p_expires_at: expires });
-  if (error || !data) return { errors: { _: 'Csak a csoport adminja hívhat meg tagokat.' } };
+  if (error || !data) return { errors: { _: 'Nem sikerült meghívót készíteni. Próbáld újra, vagy kérd meg a csoport létrehozóját.' } };
   return { code: data as string };
 }
 

@@ -24,7 +24,6 @@ export default async function GroupPage({ params }: PageProps<'/csoportok/[id]'>
     .order('created_at', { ascending: false });
 
   const me = members?.find((m) => m.profile_id === user.id);
-  const isAdmin = me?.role === 'owner' || me?.role === 'admin';
 
   return (
     <div className="flex flex-col gap-8">
@@ -82,12 +81,11 @@ export default async function GroupPage({ params }: PageProps<'/csoportok/[id]'>
         )}
       </section>
 
-      {isAdmin && (
-        <section className="flex flex-col gap-3">
-          <h2 className="font-display text-xl">Meghívás</h2>
-          <InvitePanel groupId={group.id} groupName={group.name} />
-        </section>
-      )}
+      <section className="flex flex-col gap-3">
+        <h2 className="font-display text-xl">Meghívás</h2>
+        <p className="text-sm text-muted">Bárki meghívhat a csoportba új tagot: küldd el neki a kódot, a linket vagy mutasd meg a QR-kódot.</p>
+        <InvitePanel groupId={group.id} groupName={group.name} />
+      </section>
 
       <section className="flex flex-col gap-3">
         <h2 className="font-display text-xl">Beállításaim ebben a csoportban</h2>

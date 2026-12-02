@@ -306,4 +306,25 @@ do $$ begin
     'FAIL: visszaállítás után maradt eredmény';
 end $$;
 
+-- ---- Meghívás: tag hívhat meg sima tagot, admint nem; kívülálló semmit -------
+select pg_temp.login(:'bela'); set role authenticated;
+do $$ begin
+  assert length(create_invite((select id from groups where name = 'Család'))) = 10, 'FAIL: tag nem tud meghívni';
+  begin
+    perform create_invite((select id from groups where name = 'Család'), null, null, 'admin');
+    raise exception 'FAIL: tag admint hívhatott meg';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+select pg_temp.login(:'dani'); set role authenticated;
+do $$ begin
+  begin
+    perform create_invite('00000000-0000-0000-0000-000000000000'::uuid);
+    raise exception 'FAIL: kívülálló meghívhatott';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 \echo 'OK: minden titkossági teszt sikeres'
