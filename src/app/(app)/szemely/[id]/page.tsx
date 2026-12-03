@@ -49,7 +49,7 @@ export default async function PersonPage({ params }: PageProps<'/szemely/[id]'>)
     : { data: [] as { id: string; display_name: string }[] };
   const nameOf = (pid: string) => (pid === user.id ? 'te' : names?.find((n) => n.id === pid)?.display_name ?? 'valaki');
 
-  const canGive = statusBy.size > 0 || (items?.length ?? 0) > 0;
+  const hasOwnList = items?.some((i) => i.origin === 'owner') ?? false;
 
   return (
     <div className="flex flex-col gap-8">
@@ -65,12 +65,16 @@ export default async function PersonPage({ params }: PageProps<'/szemely/[id]'>)
         <div className="mt-3"><SecretBadge>Ezt az oldalt {person.display_name} soha nem látja így</SecretBadge></div>
       </header>
 
-      {!canGive ? (
-        <Card><p className="text-muted">{person.display_name} nem osztja meg a kívánságlistáját a közös csoportotokkal.</p></Card>
-      ) : (
         <section className="flex flex-col gap-3">
           <h2 className="font-display text-xl">Kívánságok és ötletek</h2>
-          {!items?.length && <Card><p className="text-muted">Még üres a lista. Adj hozzá titkos ötletet lent!</p></Card>}
+          {!hasOwnList && (
+            <Card>
+              <p className="text-muted">
+                {person.display_name} még nem vett fel kívánságot, vagy nem osztja meg a listáját. Ettől még felvehettek neki
+                titkos ötleteket, és le is foglalhatjátok őket. {person.display_name} ezekből semmit nem lát.
+              </p>
+            </Card>
+          )}
           <ul className="flex flex-col gap-3">
             {items?.map((it) => {
               const st = statusBy.get(it.id);
@@ -144,9 +148,7 @@ export default async function PersonPage({ params }: PageProps<'/szemely/[id]'>)
             })}
           </ul>
         </section>
-      )}
 
-      {canGive && (
         <div className="grid gap-8 md:grid-cols-2">
           <section className="flex flex-col gap-3">
             <h2 className="font-display text-xl">Új titkos ötlet</h2>
@@ -167,7 +169,6 @@ export default async function PersonPage({ params }: PageProps<'/szemely/[id]'>)
             </ul>
           </section>
         </div>
-      )}
       <Link href="/csoportok" className="text-sm text-muted underline">← Vissza a csoportokhoz</Link>
     </div>
   );

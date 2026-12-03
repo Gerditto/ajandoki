@@ -327,4 +327,45 @@ do $$ begin
 end $$;
 reset role;
 
+-- ---- Titkos ötlet akkor is, ha a megajándékozott nem osztja meg a listáját --
+select pg_temp.login(:'eva'); set role authenticated;
+update group_members set shares_wishlist = false where profile_id = auth.uid();
+insert into items (recipient_id, created_by, origin, title) values (auth.uid(), auth.uid(), 'owner', 'Éva titkos saját kívánsága');
+reset role;
+
+select pg_temp.login(:'bela'); set role authenticated;
+do $$ declare v_item uuid; begin
+  assert (select count(*) from items where recipient_id = '00000000-0000-0000-0000-0000000000e5' and origin = 'owner') = 0,
+    'FAIL: nem megosztott saját lista látszik';
+  insert into items (recipient_id, created_by, origin, title)
+    values ('00000000-0000-0000-0000-0000000000e5', auth.uid(), 'giver', 'Sál Évának') returning id into v_item;
+  assert reserve_item(v_item) = 'ok', 'FAIL: a titkos ötlet nem foglalható';
+  assert (select count(*) from gift_status_for('00000000-0000-0000-0000-0000000000e5')) = 1, 'FAIL: gift_status_for';
+end $$;
+reset role;
+
+select pg_temp.login(:'anna'); set role authenticated;  -- másik csoporttag látja az ötletet és a foglaltságot
+do $$ begin
+  assert (select count(*) from items where title = 'Sál Évának') = 1, 'FAIL: csoporttárs nem látja a titkos ötletet';
+  assert (select state from gift_status_for('00000000-0000-0000-0000-0000000000e5') limit 1) = 'taken', 'FAIL: foglaltság';
+end $$;
+reset role;
+
+select pg_temp.login(:'eva'); set role authenticated;
+do $$ begin
+  assert (select count(*) from items where title = 'Sál Évának') = 0, 'FAIL: Éva látja a róla szóló titkos ötletet';
+end $$;
+reset role;
+
+select pg_temp.login(:'dani'); set role authenticated;
+do $$ begin
+  begin
+    insert into items (recipient_id, created_by, origin, title)
+      values ('00000000-0000-0000-0000-0000000000e5', auth.uid(), 'giver', 'Kívülálló ötlete');
+    raise exception 'FAIL: kívülálló ötletet vehetett fel';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 \echo 'OK: minden titkossági teszt sikeres'
