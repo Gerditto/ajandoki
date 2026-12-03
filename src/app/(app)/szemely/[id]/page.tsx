@@ -41,7 +41,6 @@ export default async function PersonPage({ params }: PageProps<'/szemely/[id]'>)
 
   // Nevek a foglalókhoz, ötletgazdákhoz, megjegyzésírókhoz (csak akiket az RLS amúgy is mutat)
   const ids = new Set<string>();
-  statusBy.forEach((s) => s.reserved_by && ids.add(s.reserved_by));
   items?.forEach((i) => i.origin !== 'owner' && ids.add(i.created_by));
   notes?.forEach((n) => ids.add(n.author_id));
   const { data: names } = ids.size
@@ -112,7 +111,7 @@ export default async function PersonPage({ params }: PageProps<'/szemely/[id]'>)
                         </form>
                       )}
                       {st?.state === 'taken' && (
-                        <SecretBadge>{st.reserved_by ? `${nameOf(st.reserved_by)} lefoglalta` : 'Már nem elérhető'}</SecretBadge>
+                        <SecretBadge>Valaki már lefoglalta</SecretBadge>
                       )}
                       {st?.state === 'mine' && st.reservation_id && (
                         <div className="flex flex-wrap items-center gap-2">

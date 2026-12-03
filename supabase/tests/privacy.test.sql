@@ -100,12 +100,15 @@ do $$ begin
 end $$;
 reset role;
 
--- ---- Éva (azonos csoport Bélával) látja, hogy Béla foglalta ------------------
+-- ---- Éva (azonos csoport Bélával) csak annyit lát: foglalt, de nem, hogy ki ----
 select pg_temp.login(:'eva'); set role authenticated;
 do $$ begin
+  assert (select state from gift_status_for('00000000-0000-0000-0000-0000000000a1')
+          where item_id = (select id from items where title = 'Kerámia bögre')) = 'taken',
+    'FAIL: Éva nem látja foglaltnak';
   assert (select reserved_by from gift_status_for('00000000-0000-0000-0000-0000000000a1')
-          where item_id = (select id from items where title = 'Kerámia bögre'))
-         = '00000000-0000-0000-0000-0000000000b2', 'FAIL: Éva nem látja, hogy Béla foglalt';
+          where item_id = (select id from items where title = 'Kerámia bögre')) is null,
+    'FAIL: Éva látja, ki foglalta (a Titkos Mikulás kiderülhet)';
   assert (select count(*) from secret_notes) = 1, 'FAIL: Éva nem látja a családi megjegyzést';
   assert (select count(*) from items) = 3, 'FAIL: Éva nem lát minden tételt (owner + giver)';
   -- Közvetlenül nem lát más foglalást
