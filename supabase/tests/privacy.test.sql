@@ -371,4 +371,22 @@ do $$ begin
 end $$;
 reset role;
 
+-- ---- Admin: senki nem teheti magát adminná, és mások admin-sorát sem látja --
+insert into app_admins (profile_id) values ('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.login(:'bela'); set role authenticated;
+do $$ begin
+  assert (select count(*) from app_admins) = 0, 'FAIL: Béla látja, ki az admin';
+  begin
+    insert into app_admins (profile_id) values ('00000000-0000-0000-0000-0000000000b2');
+    raise exception 'FAIL: Béla adminná tette magát';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+select pg_temp.login(:'anna'); set role authenticated;
+do $$ begin
+  assert (select count(*) from app_admins) = 1, 'FAIL: Anna nem látja a saját admin-sorát';
+end $$;
+reset role;
+
 \echo 'OK: minden titkossági teszt sikeres'
