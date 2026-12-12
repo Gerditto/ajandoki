@@ -389,4 +389,40 @@ do $$ begin
 end $$;
 reset role;
 
+-- ---- Belépési segítségkérés: bárki küldhet, senki nem olvashatja ------------
+set role anon;
+select request_login_help('Valaki@Example.com', 'nem tudok belépni');
+select request_login_help('valaki@example.com');
+select request_login_help('valaki@example.com');
+select request_login_help('valaki@example.com');  -- 4.: korlát miatt nem kerül be
+do $$ begin
+  assert (select count(*) from login_help_requests) = 0, 'FAIL: anon olvashatja a kéréseket';
+end $$;
+reset role;
+select pg_temp.login(:'bela'); set role authenticated;
+do $$ begin
+  assert (select count(*) from login_help_requests) = 0, 'FAIL: felhasználó látja a segítségkéréseket';
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) from login_help_requests where email = 'valaki@example.com') = 3, 'FAIL: korlát / kisbetűsítés';
+end $$;
+
+-- ---- Javaslatok: mindenki csak a sajátját látja -----------------------------
+select pg_temp.login(:'bela'); set role authenticated;
+insert into suggestions (author_id, body) values (auth.uid(), 'Legyen sötét mód');
+do $$ begin
+  begin
+    insert into suggestions (author_id, body) values ('00000000-0000-0000-0000-0000000000a1', 'hamis');
+    raise exception 'FAIL: más nevében lehet javasolni';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+select pg_temp.login(:'anna'); set role authenticated;
+do $$ begin
+  assert (select count(*) from suggestions) = 0, 'FAIL: Anna látja Béla javaslatát';
+end $$;
+reset role;
+
 \echo 'OK: minden titkossági teszt sikeres'

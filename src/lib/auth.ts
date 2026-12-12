@@ -15,9 +15,14 @@ export async function requireProfile() {
   const { supabase, user } = await requireUser();
   const { data: profile } = await supabase
     .from('profiles')
-    .select('id, display_name, avatar_path, birthday, nameday, locale')
+    .select('id, display_name, avatar_path, birthday, nameday, locale, last_seen_at')
     .eq('id', user.id)
     .maybeSingle();
   if (!profile) redirect('/bemutatkozas');
+  // Aktivitás jelzése az admin oldalhoz; legfeljebb 2 percenként írunk.
+  const last = profile.last_seen_at ? Date.parse(profile.last_seen_at) : 0;
+  if (Date.now() - last > 2 * 60_000) {
+    await supabase.from('profiles').update({ last_seen_at: new Date().toISOString() }).eq('id', user.id);
+  }
   return { supabase, user, profile };
 }

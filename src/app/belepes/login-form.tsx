@@ -1,7 +1,7 @@
 'use client';
 import { useActionState, useState } from 'react';
 import {
-  sendMagicLink, signInWithPassword, signUpWithPassword, verifyCode, type LoginState,
+  requestLoginHelp, sendMagicLink, signInWithPassword, signUpWithPassword, verifyCode, type HelpState, type LoginState,
 } from './actions';
 import { Button, Field } from '@/components/ui';
 
@@ -13,6 +13,8 @@ export function LoginForm({ next }: { next: string }) {
   const [signup, signupAction, signingUp] = useActionState<LoginState, FormData>(signUpWithPassword, {});
   const [forgot, forgotAction, sending] = useActionState<LoginState, FormData>(sendMagicLink, {});
   const [verify, verifyAction, verifying] = useActionState<LoginState, FormData>(verifyCode, {});
+  const [help, helpAction, helping] = useActionState<HelpState, FormData>(requestLoginHelp, {});
+  const [byEmail, setByEmail] = useState(false);
 
   const tabs = (
     <div role="tablist" className="grid grid-cols-2 rounded-full border border-border p-1">
@@ -28,23 +30,47 @@ export function LoginForm({ next }: { next: string }) {
   if (mode === 'forgot') {
     return (
       <div className="flex flex-col gap-5">
-        <p className="text-muted">Küldünk egy belépőkódot. Belépés után a Profil oldalon új jelszót adhatsz meg.</p>
-        {!forgot.sent && (
-          <form action={forgotAction} className="flex flex-col gap-4">
-            <input type="hidden" name="tovabb" value={next} />
+        {help.sent ? (
+          <p role="status" className="rounded-card border border-gold/60 bg-secret-soft p-4">
+            Megkaptuk. Az admin hamarosan beállít neked egy új jelszót, és személyesen elmondja.
+          </p>
+        ) : (
+          <form action={helpAction} className="flex flex-col gap-4">
+            <p className="text-muted">Add meg az email-címed, és az admin segít új jelszót beállítani. Levelet nem küldünk.</p>
             <Field label="E-mail-cím" name="email" type="email" autoComplete="email" required
-              defaultValue={forgot.email ?? login.email} error={forgot.errors?.email} />
-            <Button type="submit" disabled={sending}>{sending ? 'Küldés…' : 'Belépőkód kérése'}</Button>
+              defaultValue={login.email} error={help.error} />
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium">Üzenet (nem kötelező)</span>
+              <textarea name="note" rows={2} maxLength={500} placeholder="pl. a nevem, vagy hogyan érlek el"
+                className="rounded-xl border border-border bg-surface p-3 outline-none focus:border-gold" />
+            </label>
+            <Button type="submit" disabled={helping}>{helping ? 'Küldés…' : 'Segítséget kérek'}</Button>
           </form>
         )}
-        {(forgot.sent || forgot.email) && (
-          <form action={verifyAction} className="flex flex-col gap-4">
-            {forgot.sent && <p role="status">Elküldtük a kódot ide: <strong>{forgot.email}</strong></p>}
-            <input type="hidden" name="email" value={forgot.email} />
-            <Field label="Belépőkód" name="token" inputMode="numeric" autoComplete="one-time-code"
-              pattern="[0-9]*" maxLength={10} required error={verify.errors?.token} />
-            <Button type="submit" variant="ghost" disabled={verifying}>{verifying ? 'Ellenőrzés…' : 'Belépés kóddal'}</Button>
-          </form>
+
+        {!byEmail ? (
+          <button type="button" onClick={() => setByEmail(true)} className="text-sm text-muted underline">Inkább belépőkódot kérek emailben</button>
+        ) : (
+          <div className="flex flex-col gap-4 border-t border-border pt-4">
+        <p className="text-muted">Küldünk egy belépőkódot. Belépés után a Profil oldalon új jelszót adhatsz meg.</p>
+            {!forgot.sent && (
+              <form action={forgotAction} className="flex flex-col gap-4">
+                <input type="hidden" name="tovabb" value={next} />
+                <Field label="E-mail-cím" name="email" type="email" autoComplete="email" required
+                  defaultValue={forgot.email ?? login.email} error={forgot.errors?.email} />
+                <Button type="submit" disabled={sending}>{sending ? 'Küldés…' : 'Belépőkód kérése'}</Button>
+              </form>
+            )}
+            {(forgot.sent || forgot.email) && (
+              <form action={verifyAction} className="flex flex-col gap-4">
+                {forgot.sent && <p role="status">Elküldtük a kódot ide: <strong>{forgot.email}</strong></p>}
+                <input type="hidden" name="email" value={forgot.email} />
+                <Field label="Belépőkód" name="token" inputMode="numeric" autoComplete="one-time-code"
+                  pattern="[0-9]*" maxLength={10} required error={verify.errors?.token} />
+                <Button type="submit" variant="ghost" disabled={verifying}>{verifying ? 'Ellenőrzés…' : 'Belépés kóddal'}</Button>
+              </form>
+            )}
+          </div>
         )}
         <button type="button" onClick={() => setMode('login')} className="text-sm text-muted underline">Vissza a belépéshez</button>
       </div>

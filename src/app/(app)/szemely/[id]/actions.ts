@@ -88,3 +88,20 @@ export async function addSecretNote(_prev: ActionState, formData: FormData): Pro
   revalidatePath(`/szemely/${recipient}`);
   return { ok: true };
 }
+
+/** Saját titkos ötlet visszavonása. Ha valaki más már lefoglalta, nem törölhető. */
+export async function deleteSecretIdea(formData: FormData) {
+  const { supabase, userId } = await authed();
+  const itemId = String(formData.get('item_id'));
+  const recipient = String(formData.get('recipient_id'));
+  const { data: item } = await supabase.from('items').select('id, origin, created_by').eq('id', itemId).maybeSingle();
+  if (!item || item.origin === 'owner' || item.created_by !== userId) redirect(`/szemely/${recipient}`);
+  const { data: statuses } = await supabase.rpc('gift_status_for', { p_recipient: recipient });
+  const st = ((statuses ?? []) as { item_id: string; state: string }[]).find((s) => s.item_id === itemId);
+  if (st?.state === 'taken') {
+    redirect(`/szemely/${recipient}?hiba=${encodeURIComponent('Ezt az ötletet már valaki lefoglalta, ezért nem törölhető.')}`);
+  }
+  await supabase.from('items').delete().eq('id', itemId).eq('created_by', userId);
+  revalidatePath(`/szemely/${recipient}`);
+  redirect(`/szemely/${recipient}`);
+}

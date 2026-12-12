@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { requireProfile } from '@/lib/auth';
 import { Button, Card, SecretBadge } from '@/components/ui';
-import { releaseReservation, reserveItem, setReservationStatus, toggleNotRelevant } from './actions';
+import { deleteSecretIdea, releaseReservation, reserveItem, setReservationStatus, toggleNotRelevant } from './actions';
 import { SecretIdeaForm, SecretNoteForm } from './forms';
 
 const huf = new Intl.NumberFormat('hu-HU', { style: 'currency', currency: 'HUF', maximumFractionDigits: 0 });
@@ -13,8 +13,11 @@ const STATUS_LABEL: Record<string, string> = {
 type Status = { item_id: string; state: 'free' | 'mine' | 'taken'; reservation_id: string | null;
   reservation_status: string | null; reserved_by: string | null; not_relevant_count: number };
 
-export default async function PersonPage({ params }: PageProps<'/szemely/[id]'>) {
+export default async function PersonPage({ params, searchParams }: PageProps<'/szemely/[id]'>) {
   const { id } = await params;
+  const sp = await searchParams;
+  const showHidden = sp.rejtett === '1';
+  const error = typeof sp.hiba === 'string' ? sp.hiba : undefined;
   const { supabase, user } = await requireProfile();
   if (id === user.id) redirect('/listam');
 
@@ -49,6 +52,8 @@ export default async function PersonPage({ params }: PageProps<'/szemely/[id]'>)
   const nameOf = (pid: string) => (pid === user.id ? 'te' : names?.find((n) => n.id === pid)?.display_name ?? 'valaki');
 
   const hasOwnList = items?.some((i) => i.origin === 'owner') ?? false;
+  const hiddenCount = items?.filter((i) => marked.has(i.id)).length ?? 0;
+  const shownItems = (items ?? []).filter((i) => showHidden || !marked.has(i.id));
 
   return (
     <div className="flex flex-col gap-8">
@@ -74,8 +79,9 @@ export default async function PersonPage({ params }: PageProps<'/szemely/[id]'>)
               </p>
             </Card>
           )}
+          {error && <p role="alert" className="rounded-card border border-red-300 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
           <ul className="flex flex-col gap-3">
-            {items?.map((it) => {
+            {shownItems.map((it) => {
               const st = statusBy.get(it.id);
               const notRelevant = marked.has(it.id);
               return (
@@ -131,6 +137,13 @@ export default async function PersonPage({ params }: PageProps<'/szemely/[id]'>)
                           </form>
                         </div>
                       )}
+                      {it.origin !== 'owner' && it.created_by === user.id && st?.state !== 'taken' && (
+                        <form action={deleteSecretIdea}>
+                          <input type="hidden" name="item_id" value={it.id} />
+                          <input type="hidden" name="recipient_id" value={id} />
+                          <button className="min-h-11 px-1 text-sm text-red-700 underline dark:text-red-300">Törlés</button>
+                        </form>
+                      )}
                       <form action={toggleNotRelevant}>
                         <input type="hidden" name="item_id" value={it.id} />
                         <input type="hidden" name="recipient_id" value={id} />
@@ -146,6 +159,11 @@ export default async function PersonPage({ params }: PageProps<'/szemely/[id]'>)
               );
             })}
           </ul>
+          {hiddenCount > 0 && (
+            <Link href={showHidden ? `/szemely/${id}` : `/szemely/${id}?rejtett=1`} className="w-fit text-sm text-muted underline">
+              {showHidden ? 'Nem releváns tételek elrejtése' : `Nem releváns tételek mutatása (${hiddenCount})`}
+            </Link>
+          )}
         </section>
 
         <div className="grid gap-8 md:grid-cols-2">

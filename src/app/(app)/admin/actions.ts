@@ -1,4 +1,5 @@
 'use server';
+import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireAppAdmin } from '@/lib/admin';
 import { createClient, createServiceClient } from '@/lib/supabase/server';
@@ -33,4 +34,16 @@ export async function sendPasswordReset(_prev: AdminState, formData: FormData): 
   }
   console.log('admin_sent_reset', JSON.stringify({ by: user.id }));
   return { ok: 'Elküldtük. A levélben lévő kóddal a „Elfelejtettem a jelszavam” résznél tud belépni és új jelszót adni.' };
+}
+
+/** Segítségkérés vagy javaslat lezárása. */
+export async function markDone(formData: FormData) {
+  await requireAppAdmin();
+  const id = idSchema.safeParse(formData.get('id'));
+  const kind = formData.get('kind');
+  if (!id.success) return;
+  const admin = createServiceClient();
+  if (kind === 'help') await admin.from('login_help_requests').update({ resolved_at: new Date().toISOString() }).eq('id', id.data);
+  if (kind === 'suggestion') await admin.from('suggestions').update({ done_at: new Date().toISOString() }).eq('id', id.data);
+  revalidatePath('/admin');
 }

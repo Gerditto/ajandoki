@@ -125,3 +125,16 @@ export async function updatePassword(_prev: LoginState, formData: FormData): Pro
   if (error) return { errors: { password: 'Nem sikerült menteni. Válassz erősebb jelszót, vagy próbáld újra.' } };
   return { info: 'Az új jelszavad elmentve.' };
 }
+
+export type HelpState = { sent?: boolean; error?: string };
+
+/** Belépési segítségkérés az adminnak. Mindig ugyanazt válaszolja, nem árulja el, létezik-e a fiók. */
+export async function requestLoginHelp(_prev: HelpState, formData: FormData): Promise<HelpState> {
+  const email = z.email().safeParse(String(formData.get('email') ?? '').trim());
+  if (!email.success) return { error: 'Add meg az email-címet, amivel regisztráltál.' };
+  const note = String(formData.get('note') ?? '').slice(0, 500);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('request_login_help', { p_email: email.data, p_note: note || null });
+  if (error) return { error: 'Most nem sikerült elküldeni. Próbáld újra pár perc múlva.' };
+  return { sent: true };
+}

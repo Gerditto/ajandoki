@@ -44,3 +44,17 @@ export async function setEmailReminders(formData: FormData) {
   await supabase.from('profiles').update({ email_reminders: formData.get('on') === '1' }).eq('id', auth.user.id);
   revalidatePath('/profil');
 }
+
+export type SuggestionState = { ok?: boolean; error?: string };
+
+export async function sendSuggestion(_prev: SuggestionState, formData: FormData): Promise<SuggestionState> {
+  const body = String(formData.get('body') ?? '').trim();
+  if (!body) return { error: 'Írd le a javaslatod.' };
+  if (body.length > 2000) return { error: 'Legfeljebb 2000 karakter.' };
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) redirect('/belepes');
+  const { error } = await supabase.from('suggestions').insert({ author_id: auth.user.id, body });
+  if (error) return { error: 'Nem sikerült elküldeni.' };
+  return { ok: true };
+}

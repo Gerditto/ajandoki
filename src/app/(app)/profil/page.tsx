@@ -6,6 +6,7 @@ import { PasswordForm } from '@/components/password-form';
 import Link from 'next/link';
 import { isAppAdmin } from '@/lib/admin';
 import { InstallHint } from '@/components/install-hint';
+import { SuggestionForm } from '@/components/suggestion-form';
 
 export const metadata = { title: 'Profil – Súgj!' };
 
@@ -37,6 +38,7 @@ export default async function ProfilePage({ searchParams }: PageProps<'/profil'>
       </Card>
       {sp['uj-jelszo'] !== '1' && <PasswordForm />}
       <InstallHint />
+      <SuggestionForm />
       {admin && (
         <Link href="/admin" className="text-primary underline">Felhasználók kezelése (admin)</Link>
       )}
