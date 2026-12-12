@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { requireProfile } from '@/lib/auth';
-import { isAppAdmin } from '@/lib/admin';
 import { createServiceClient } from '@/lib/supabase/server';
 import { Button, Card, SecretBadge } from '@/components/ui';
 import { deleteSecretIdea, releaseReservation, reserveItem, setReservationStatus, toggleNotRelevant } from './actions';
@@ -26,14 +25,13 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/s
   const { data: person } = await supabase.from('profiles').select('id, display_name, birthday, nameday').eq('id', id).maybeSingle();
   if (!person) notFound();
 
-  // Csak alkalmazás-adminnak: a regisztrációs email-cím (szerveren kérdezzük le).
-  let adminEmail: string | null = null;
-  if (await isAppAdmin(supabase, user.id)) {
-    try {
-      const { data } = await createServiceClient().auth.admin.getUserById(id);
-      adminEmail = data.user?.email ?? null;
-    } catch { /* hiányzó kulcs: nem mutatjuk */ }
-  }
+  // A regisztrációs email-cím a közös csoport tagjainak látszik. A profilt az RLS
+  // csak közös csoporttagnak adja vissza, így ide más nem jut el.
+  let memberEmail: string | null = null;
+  try {
+    const { data } = await createServiceClient().auth.admin.getUserById(id);
+    memberEmail = data.user?.email ?? null;
+  } catch { /* hiányzó kulcs: nem mutatjuk */ }
 
   const [{ data: details }, { data: items }, { data: statuses }, { data: myMarks }, { data: notes }, { data: theirGroups }] =
     await Promise.all([
@@ -70,7 +68,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/s
     <div className="flex flex-col gap-8">
       <header>
         <h1 className="font-display text-3xl">{person.display_name}</h1>
-        {adminEmail && <p className="break-all text-sm text-muted">Regisztrált email: {adminEmail} <span className="text-xs">(csak admin látja)</span></p>}
+        {memberEmail && <p className="break-all text-sm text-muted">Email: <a href={`mailto:${memberEmail}`} className="underline">{memberEmail}</a></p>}
         <p className="text-sm text-muted">
           {[person.birthday && `Születésnap: ${person.birthday.slice(5).replace('-', '. ')}.`, person.nameday && `Névnap: ${person.nameday.replace('-', '. ')}.`]
             .filter(Boolean).join(' · ')}
