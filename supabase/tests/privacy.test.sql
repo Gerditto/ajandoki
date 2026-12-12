@@ -425,4 +425,21 @@ do $$ begin
 end $$;
 reset role;
 
+-- ---- Tag eltávolítása: tag nem tehet ki mást; a létrehozó igen ----------------
+select pg_temp.login(:'eva'); set role authenticated;
+delete from group_members where profile_id = '00000000-0000-0000-0000-0000000000b2';
+reset role;
+do $$ begin
+  assert exists (select 1 from group_members where profile_id = '00000000-0000-0000-0000-0000000000b2'), 'FAIL: tag kitehetett mást';
+end $$;
+select pg_temp.login(:'anna'); set role authenticated;
+delete from group_members where profile_id = '00000000-0000-0000-0000-0000000000e5'
+  and group_id = (select id from groups where name = 'Család');
+reset role;
+do $$ begin
+  assert not exists (select 1 from group_members m join groups g on g.id = m.group_id
+                     where g.name = 'Család' and m.profile_id = '00000000-0000-0000-0000-0000000000e5'),
+    'FAIL: a létrehozó nem tudott eltávolítani tagot';
+end $$;
+
 \echo 'OK: minden titkossági teszt sikeres'

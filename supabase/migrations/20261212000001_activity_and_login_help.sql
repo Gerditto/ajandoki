@@ -51,3 +51,10 @@ create policy suggestions_insert on public.suggestions for insert to authenticat
 drop policy if exists suggestions_own on public.suggestions;
 create policy suggestions_own on public.suggestions for select to authenticated
   using (author_id = auth.uid());
+
+-- 4) Tag eltávolítása: a csoport létrehozója (vagy adminja) eltávolíthat tagot,
+--    de a létrehozót senki más nem teheti ki.
+drop policy if exists members_delete on public.group_members;
+create policy members_delete on public.group_members for delete to authenticated
+  using (profile_id = auth.uid()
+         or (public.is_group_admin(group_id, auth.uid()) and role <> 'owner'));

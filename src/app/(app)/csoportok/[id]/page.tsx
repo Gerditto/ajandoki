@@ -4,6 +4,7 @@ import { requireProfile } from '@/lib/auth';
 import { Button, Card } from '@/components/ui';
 import { InvitePanel } from '../forms';
 import { leaveGroup, setShareWishlist } from '../actions';
+import { RemoveMember } from '../remove-member';
 
 export default async function GroupPage({ params }: PageProps<'/csoportok/[id]'>) {
   const { id } = await params;
@@ -24,6 +25,7 @@ export default async function GroupPage({ params }: PageProps<'/csoportok/[id]'>
     .order('created_at', { ascending: false });
 
   const me = members?.find((m) => m.profile_id === user.id);
+  const canManage = me?.role === 'owner' || me?.role === 'admin';
 
   // Ötletek száma tagonként. Az RLS csak azt adja vissza, amit amúgy is láthatok;
   // a saját soromnál nem számolunk, így a rólam szóló titkos ötletek nem derülnek ki.
@@ -52,15 +54,20 @@ export default async function GroupPage({ params }: PageProps<'/csoportok/[id]'>
                 {self ? (
                   <Card className="flex items-center justify-between"><span>{name} (te)</span></Card>
                 ) : (
+                  <div className="flex flex-col gap-1">
                   <Link href={`/szemely/${m.profile_id}`}>
-                    <Card className="flex items-center justify-between hover:border-primary">
-                      <span>
-                        <span className="font-medium">{name}</span>{' '}
-                        <span className="text-sm text-muted">({ideaCount.get(m.profile_id) ?? 0} ötlet)</span>
-                      </span>
-                      <span className="text-sm text-primary">{m.shares_wishlist ? 'Kívánságlista →' : 'Profil →'}</span>
-                    </Card>
-                  </Link>
+                      <Card className="flex items-center justify-between hover:border-primary">
+                        <span>
+                          <span className="font-medium">{name}</span>{' '}
+                          <span className="text-sm text-muted">({ideaCount.get(m.profile_id) ?? 0} ötlet)</span>
+                        </span>
+                        <span className="text-sm text-primary">{m.shares_wishlist ? 'Kívánságlista →' : 'Profil →'}</span>
+                      </Card>
+                    </Link>
+                    {canManage && m.role !== 'owner' && (
+                      <div className="flex justify-end"><RemoveMember groupId={group.id} profileId={m.profile_id} name={name} /></div>
+                    )}
+                  </div>
                 )}
               </li>
             );

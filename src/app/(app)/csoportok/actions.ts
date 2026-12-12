@@ -62,3 +62,17 @@ export async function setShareWishlist(formData: FormData) {
     .eq('group_id', groupId).eq('profile_id', auth.user.id);
   revalidatePath(`/csoportok/${groupId}`);
 }
+
+/** Tag eltávolítása a csoportból (csak a létrehozó/admin; az RLS is ellenőrzi). */
+export async function removeMember(formData: FormData) {
+  const groupId = String(formData.get('group_id'));
+  const profileId = String(formData.get('profile_id'));
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) redirect('/belepes');
+  if (profileId !== auth.user.id) {
+    await supabase.from('group_members').delete().eq('group_id', groupId).eq('profile_id', profileId);
+  }
+  revalidatePath(`/csoportok/${groupId}`);
+  redirect(`/csoportok/${groupId}`);
+}
