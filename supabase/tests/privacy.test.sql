@@ -442,4 +442,35 @@ do $$ begin
     'FAIL: a létrehozó nem tudott eltávolítani tagot';
 end $$;
 
+-- ---- Ötletszámok: megvett és nem releváns nem számít, kívülálló semmit sem kap --
+select pg_temp.login(:'anna'); set role authenticated;
+insert into items (recipient_id, created_by, origin, title) values (auth.uid(), auth.uid(), 'owner', 'Számlálás A') ;
+insert into items (recipient_id, created_by, origin, title) values (auth.uid(), auth.uid(), 'owner', 'Számlálás B') ;
+insert into items (recipient_id, created_by, origin, title) values (auth.uid(), auth.uid(), 'owner', 'Számlálás C') ;
+reset role;
+select pg_temp.login(:'bela'); set role authenticated;
+do $$ declare
+  g uuid := (select id from groups where name = 'Család');
+  anna uuid := '00000000-0000-0000-0000-0000000000a1';
+  base_open int; base_res int; o int; r int;
+begin
+  select open_count, reserved_count into base_open, base_res from group_idea_counts(g) where recipient_id = anna;
+  perform reserve_item((select id from items where title = 'Számlálás A'));
+  select open_count, reserved_count into o, r from group_idea_counts(g) where recipient_id = anna;
+  assert o = base_open and r = base_res + 1, 'FAIL: foglalás nem jelenik meg a számban';
+  perform set_reservation_status((select id from reservations where item_id = (select id from items where title = 'Számlálás A')), 'ordered');
+  select open_count, reserved_count into o, r from group_idea_counts(g) where recipient_id = anna;
+  assert o = base_open - 1 and r = base_res, 'FAIL: megvett tétel még számít';
+  insert into item_marks (item_id, giver_id, kind) values ((select id from items where title = 'Számlálás B'), auth.uid(), 'not_relevant');
+  select open_count into o from group_idea_counts(g) where recipient_id = anna;
+  assert o = base_open - 2, 'FAIL: nem releváns tétel még számít';
+  assert not exists (select 1 from group_idea_counts(g) where recipient_id = auth.uid()), 'FAIL: saját sor számolva';
+end $$;
+reset role;
+select pg_temp.login(:'dani'); set role authenticated;
+do $$ begin
+  assert not exists (select 1 from group_idea_counts((select id from groups where name = 'Család'))), 'FAIL: kívülálló számokat kap';
+end $$;
+reset role;
+
 \echo 'OK: minden titkossági teszt sikeres'

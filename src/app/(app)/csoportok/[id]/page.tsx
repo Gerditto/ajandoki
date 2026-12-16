@@ -27,14 +27,11 @@ export default async function GroupPage({ params }: PageProps<'/csoportok/[id]'>
   const me = members?.find((m) => m.profile_id === user.id);
   const canManage = me?.role === 'owner' || me?.role === 'admin';
 
-  // Ötletek száma tagonként. Az RLS csak azt adja vissza, amit amúgy is láthatok;
-  // a saját soromnál nem számolunk, így a rólam szóló titkos ötletek nem derülnek ki.
-  const others = (members ?? []).map((m) => m.profile_id).filter((pid) => pid !== user.id);
-  const { data: visibleItems } = others.length
-    ? await supabase.from('items').select('recipient_id').in('recipient_id', others).is('archived_at', null)
-    : { data: [] as { recipient_id: string }[] };
-  const ideaCount = new Map<string, number>();
-  for (const it of visibleItems ?? []) ideaCount.set(it.recipient_id, (ideaCount.get(it.recipient_id) ?? 0) + 1);
+  // Ötletszámok tagonként: megvett és általam nem relevánsnak jelölt tételek nélkül.
+  // A saját soromat a szerver nem számolja, így a rólam szóló titkos ötletek nem derülnek ki.
+  const { data: counts } = await supabase.rpc('group_idea_counts', { p_group: id });
+  const countOf = new Map(((counts ?? []) as { recipient_id: string; open_count: number; reserved_count: number }[])
+    .map((c) => [c.recipient_id, c]));
 
   return (
     <div className="flex flex-col gap-8">
@@ -59,7 +56,10 @@ export default async function GroupPage({ params }: PageProps<'/csoportok/[id]'>
                       <Card className="flex items-center justify-between hover:border-primary">
                         <span>
                           <span className="font-medium">{name}</span>{' '}
-                          <span className="text-sm text-muted">({ideaCount.get(m.profile_id) ?? 0} ötlet)</span>
+                          <span className="text-sm text-muted">
+                            ({countOf.get(m.profile_id)?.open_count ?? 0} ötlet
+                            {!!countOf.get(m.profile_id)?.reserved_count && `, ebből ${countOf.get(m.profile_id)!.reserved_count} lefoglalva`})
+                          </span>
                         </span>
                         <span className="text-sm text-primary">{m.shares_wishlist ? 'Kívánságlista →' : 'Profil →'}</span>
                       </Card>

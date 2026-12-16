@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { requireProfile } from '@/lib/auth';
 import { Card } from '@/components/ui';
 import { InstallHint } from '@/components/install-hint';
+import { Button, SecretBadge } from '@/components/ui';
+import { releaseReservation, setReservationStatus } from '../szemely/[id]/actions';
 import { formatMonthDay, namesOn, nextOccurrence, todayInBudapest } from '@/lib/nameday';
 
 export const metadata = { title: 'Ma – Súgj!' };
@@ -14,16 +16,24 @@ function when(days: number) {
   return `${days} nap múlva`;
 }
 
-export default async function TodayPage() {
+export default async function TodayPage({ searchParams }: PageProps<'/ma'>) {
+  const showBought = (await searchParams).megvett === '1';
   const { profile, supabase, user } = await requireProfile();
   const today = todayInBudapest();
   const todayKey = today.toISOString().slice(5, 10);
 
-  const [{ data: myDraws }, { data: people }] = await Promise.all([
+  const [{ data: myDraws }, { data: people }, { data: myRes }] = await Promise.all([
     supabase.from('draw_participants').select('draws(id, name, status)').eq('profile_id', user.id),
     // RLS: csak magunkat és a közös csoportok tagjait látjuk.
     supabase.from('profiles').select('id, display_name, birthday, nameday').neq('id', user.id),
+    // Saját foglalásaim (RLS: csak a sajátomat látom).
+    supabase.from('reservations').select('id, status, recipient_id, expires_at, items(title)')
+      .eq('giver_id', user.id).in('status', ['reserved', 'ordered', 'arrived', 'wrapped', 'given'])
+      .order('created_at', { ascending: false }),
   ]);
+  const nameById = new Map((people ?? []).map((p) => [p.id, p.display_name]));
+  const openRes = (myRes ?? []).filter((r) => r.status === 'reserved');
+  const boughtRes = (myRes ?? []).filter((r) => r.status !== 'reserved');
   const draws = (myDraws ?? [])
     .map((r) => r.draws as unknown as { id: string; name: string; status: string } | null)
     .filter((d): d is { id: string; name: string; status: string } => !!d && d.status !== 'closed');
@@ -60,6 +70,66 @@ export default async function TodayPage() {
           </Card>
         </Link>
       ))}
+
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <h2 className="text-xl">Foglalásaim</h2>
+          <SecretBadge>csak te látod</SecretBadge>
+        </div>
+        {openRes.length === 0 && <p className="text-sm text-muted">Most nincs nyitott foglalásod.</p>}
+        <ul className="flex flex-col gap-2">
+          {openRes.map((r) => (
+            <li key={r.id}>
+              <Card className="flex flex-col gap-2">
+                <div>
+                  <p className="font-medium">{(r.items as unknown as { title: string } | null)?.title ?? 'ajándék'}</p>
+                  <p className="text-sm text-muted">
+                    <Link href={`/szemely/${r.recipient_id}`} className="underline">{nameById.get(r.recipient_id) ?? 'valaki'}</Link> részére
+                    {r.expires_at && ` · lejár: ${new Date(r.expires_at).toLocaleDateString('hu-HU')}`}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <form action={setReservationStatus}>
+                    <input type="hidden" name="reservation_id" value={r.id} />
+                    <input type="hidden" name="recipient_id" value={r.recipient_id} />
+                    <input type="hidden" name="status" value="ordered" />
+                    <Button type="submit">Megvettem</Button>
+                  </form>
+                  <form action={releaseReservation}>
+                    <input type="hidden" name="reservation_id" value={r.id} />
+                    <input type="hidden" name="recipient_id" value={r.recipient_id} />
+                    <button className="min-h-11 text-sm text-muted underline">Visszavonom a foglalást</button>
+                  </form>
+                </div>
+              </Card>
+            </li>
+          ))}
+        </ul>
+        {boughtRes.length > 0 && (
+          <Link href={showBought ? '/ma' : '/ma?megvett=1'} className="w-fit text-sm text-muted underline">
+            {showBought ? 'Megvett ajándékok elrejtése' : `Megvett ajándékok mutatása (${boughtRes.length})`}
+          </Link>
+        )}
+        {showBought && (
+          <ul className="flex flex-col gap-2">
+            {boughtRes.map((r) => (
+              <li key={r.id}>
+                <Card className="flex flex-wrap items-center justify-between gap-2 opacity-80">
+                  <span className="text-sm">
+                    ✓ {(r.items as unknown as { title: string } | null)?.title ?? 'ajándék'} · {nameById.get(r.recipient_id) ?? 'valaki'}
+                  </span>
+                  <form action={setReservationStatus}>
+                    <input type="hidden" name="reservation_id" value={r.id} />
+                    <input type="hidden" name="recipient_id" value={r.recipient_id} />
+                    <input type="hidden" name="status" value="reserved" />
+                    <button className="min-h-11 text-sm text-muted underline">Mégsem vettem meg</button>
+                  </form>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="flex flex-col gap-3">
         <h2 className="text-xl">Közelgő alkalmak</h2>
