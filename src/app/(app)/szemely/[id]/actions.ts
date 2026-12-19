@@ -21,9 +21,24 @@ export async function reserveItem(formData: FormData) {
   const recipient = String(formData.get('recipient_id'));
   const days = Number(formData.get('days') ?? 0);
   const expires = days > 0 ? new Date(Date.now() + days * 24 * 3600 * 1000).toISOString() : null;
-  await supabase.rpc('reserve_item', { p_item: String(formData.get('item_id')), p_expires_at: expires });
+  const forIds = formData.getAll('for').map(String).filter((v) => z.string().uuid().safeParse(v).success);
+  await supabase.rpc('reserve_item', {
+    p_item: String(formData.get('item_id')), p_expires_at: expires, ...(forIds.length ? { p_for: forIds } : {}),
+  });
+  revalidatePath('/ma');
   // 'unavailable' esetén az oldal újratöltve már "foglalt"-ként mutatja – ez a helyes, szándékosan semmitmondó visszajelzés.
   revalidatePath(`/szemely/${recipient}`);
+}
+
+/** Páros ajándéknál: kinek veszi a foglaló (mindkettőjüknek vagy csak az egyiküknek). */
+export async function setReservationFor(formData: FormData) {
+  const { supabase } = await authed();
+  const forIds = formData.getAll('for').map(String).filter((v) => z.string().uuid().safeParse(v).success);
+  await supabase.rpc('set_reservation_for', {
+    p_reservation: String(formData.get('reservation_id')), p_for: forIds.length ? forIds : null,
+  });
+  revalidatePath(`/szemely/${formData.get('recipient_id')}`);
+  revalidatePath('/ma');
 }
 
 export async function releaseReservation(formData: FormData) {

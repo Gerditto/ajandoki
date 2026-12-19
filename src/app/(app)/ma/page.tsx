@@ -27,12 +27,23 @@ export default async function TodayPage({ searchParams }: PageProps<'/ma'>) {
     // RLS: csak magunkat és a közös csoportok tagjait látjuk.
     supabase.from('profiles').select('id, display_name, birthday, nameday').neq('id', user.id),
     // Saját foglalásaim (RLS: csak a sajátomat látom).
-    supabase.from('reservations').select('id, status, recipient_id, expires_at, items(title, co_recipient_id)')
+    supabase.from('reservations').select('id, status, recipient_id, expires_at, for_profiles, items(title, co_recipient_id)')
       .eq('giver_id', user.id).in('status', ['reserved', 'ordered', 'arrived', 'wrapped', 'given'])
       .order('created_at', { ascending: false }),
   ]);
   const nameById = new Map((people ?? []).map((p) => [p.id, p.display_name]));
-  const coOf = (r: { items: unknown }) => (r.items as { co_recipient_id: string | null } | null)?.co_recipient_id ?? null;
+  // Páros ajándéknál a második címzett, hacsak a foglaló nem csak az elsőnek veszi.
+  const coOf = (r: { items: unknown; for_profiles: unknown }) => {
+    const co = (r.items as { co_recipient_id: string | null } | null)?.co_recipient_id ?? null;
+    const f = r.for_profiles as string[] | null;
+    return co && (!f || f.includes(co)) ? co : null;
+  };
+  const forWhom = (r: { recipient_id: string; items: unknown; for_profiles: unknown }) => {
+    const f = r.for_profiles as string[] | null;
+    const main = !f || f.includes(r.recipient_id) ? [r.recipient_id] : [];
+    const co = coOf(r);
+    return [...main, ...(co ? [co] : [])];
+  };
   const openRes = (myRes ?? []).filter((r) => r.status === 'reserved');
   const boughtRes = (myRes ?? []).filter((r) => r.status !== 'reserved');
   const draws = (myDraws ?? [])
@@ -85,8 +96,9 @@ export default async function TodayPage({ searchParams }: PageProps<'/ma'>) {
                 <div>
                   <p className="font-medium">{(r.items as unknown as { title: string } | null)?.title ?? 'ajándék'}</p>
                   <p className="text-sm text-muted">
-                    <Link href={`/szemely/${r.recipient_id}`} className="underline">{nameById.get(r.recipient_id) ?? 'valaki'}</Link>
-                    {coOf(r) && <> és <Link href={`/szemely/${coOf(r)}`} className="underline">{nameById.get(coOf(r)!) ?? 'valaki'}</Link></>} részére
+                    {forWhom(r).map((pid, i) => (
+                      <span key={pid}>{i > 0 && ' és '}<Link href={`/szemely/${pid}`} className="underline">{nameById.get(pid) ?? 'valaki'}</Link></span>
+                    ))} részére
                     {r.expires_at && ` · lejár: ${new Date(r.expires_at).toLocaleDateString('hu-HU')}`}
                   </p>
                 </div>
@@ -118,7 +130,7 @@ export default async function TodayPage({ searchParams }: PageProps<'/ma'>) {
               <li key={r.id}>
                 <Card className="flex flex-wrap items-center justify-between gap-2 opacity-80">
                   <span className="text-sm">
-                    ✓ {(r.items as unknown as { title: string } | null)?.title ?? 'ajándék'} · {nameById.get(r.recipient_id) ?? 'valaki'}{coOf(r) && ` és ${nameById.get(coOf(r)!) ?? 'valaki'}`}
+                    ✓ {(r.items as unknown as { title: string } | null)?.title ?? 'ajándék'} · {forWhom(r).map((pid) => nameById.get(pid) ?? 'valaki').join(' és ')}
                   </span>
                   <form action={setReservationStatus}>
                     <input type="hidden" name="reservation_id" value={r.id} />

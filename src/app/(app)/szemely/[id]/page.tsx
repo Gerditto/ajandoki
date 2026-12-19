@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { requireProfile } from '@/lib/auth';
 import { createServiceClient } from '@/lib/supabase/server';
 import { Button, Card, SecretBadge } from '@/components/ui';
-import { deleteSecretIdea, releaseReservation, reserveItem, setReservationStatus, toggleNotRelevant } from './actions';
+import { deleteSecretIdea, releaseReservation, reserveItem, setReservationFor, setReservationStatus, toggleNotRelevant } from './actions';
 import { SecretIdeaForm, SecretNoteForm } from './forms';
 
 const huf = new Intl.NumberFormat('hu-HU', { style: 'currency', currency: 'HUF', maximumFractionDigits: 0 });
@@ -47,6 +47,13 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/s
       supabase.from('group_members').select('group_id, groups(name)').eq('profile_id', id),
       supabase.from('group_members').select('group_id').eq('profile_id', user.id),
     ]);
+
+  // Saját foglalásaimnál páros ajándék esetén: kinek veszem (null = mindkettőnek).
+  const myResIds = ((statuses ?? []) as Status[]).map((s) => s.reservation_id).filter((x): x is string => !!x);
+  const { data: myResFor } = myResIds.length
+    ? await supabase.from('reservations').select('id, for_profiles').in('id', myResIds)
+    : { data: [] as { id: string; for_profiles: string[] | null }[] };
+  const forBy = new Map((myResFor ?? []).map((r) => [r.id, r.for_profiles as string[] | null]));
 
   const statusBy = new Map<string, Status>(((statuses ?? []) as Status[]).map((s) => [s.item_id, s]));
   const marked = new Set((myMarks ?? []).map((m) => m.item_id));
@@ -145,6 +152,16 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/s
                             <option value="7">1 hétig</option>
                             <option value="30">1 hónapig</option>
                           </select>
+                          {it.co_recipient_id && (
+                            <span className="flex items-center gap-3 text-sm">
+                              Kinek veszed?
+                              {[it.recipient_id, it.co_recipient_id].map((pid) => (
+                                <label key={pid} className="flex min-h-11 items-center gap-1">
+                                  <input type="checkbox" name="for" value={pid} defaultChecked /> {nameOf(pid)}
+                                </label>
+                              ))}
+                            </span>
+                          )}
                           <Button variant="secret" type="submit">🔒 Lefoglalom</Button>
                         </form>
                       )}
@@ -167,6 +184,22 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/s
                             <input type="hidden" name="recipient_id" value={id} />
                             <button className="text-sm text-muted underline">Feloldás</button>
                           </form>
+                          {it.co_recipient_id && (
+                            <form action={setReservationFor} className="flex flex-wrap items-center gap-3 text-sm">
+                              <input type="hidden" name="reservation_id" value={st.reservation_id} />
+                              <input type="hidden" name="recipient_id" value={id} />
+                              Kinek veszed?
+                              {[it.recipient_id, it.co_recipient_id].map((pid) => {
+                                const f = forBy.get(st.reservation_id!);
+                                return (
+                                  <label key={pid} className="flex min-h-11 items-center gap-1">
+                                    <input type="checkbox" name="for" value={pid} defaultChecked={!f || f.includes(pid)} /> {nameOf(pid)}
+                                  </label>
+                                );
+                              })}
+                              <button className="text-sm text-muted underline">Mentés</button>
+                            </form>
+                          )}
                         </div>
                       )}
                       {it.origin !== 'owner' && it.created_by === user.id && st?.state !== 'taken' && (

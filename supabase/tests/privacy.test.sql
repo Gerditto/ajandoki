@@ -530,4 +530,27 @@ do $$ begin
 end $$;
 reset role;
 
+-- ---- Páros ajándék foglalása: a foglaló jelöli, kinek veszi -----------------
+select pg_temp.login(:'bela'); set role authenticated;
+do $$ declare
+  j uuid := (select id from items where title = 'Közös wellness hétvége');
+  anna uuid := '00000000-0000-0000-0000-0000000000a1';
+  eva uuid := '00000000-0000-0000-0000-0000000000e5';
+  dani uuid := '00000000-0000-0000-0000-0000000000d4';
+  rid uuid;
+begin
+  assert reserve_item(j, null, array[eva]) = 'ok', 'FAIL: páros ajándék foglalása';
+  select id into rid from reservations where item_id = j and giver_id = auth.uid() and status = 'reserved';
+  assert (select for_profiles from reservations where id = rid) = array[eva], 'FAIL: kinek veszi nem mentődött';
+  perform set_reservation_for(rid, array[anna, eva, dani]);
+  assert (select for_profiles from reservations where id = rid) is null, 'FAIL: mindkettő → null';
+  begin
+    perform set_reservation_for(rid, array[dani]);
+    raise exception 'FAIL: üres címzettlista elfogadva';
+  exception when invalid_parameter_value then null;
+  end;
+  perform release_reservation(rid);
+end $$;
+reset role;
+
 \echo 'OK: minden titkossági teszt sikeres'
