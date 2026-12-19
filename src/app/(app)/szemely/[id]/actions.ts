@@ -62,13 +62,16 @@ export async function addSecretIdea(_prev: ActionState, formData: FormData): Pro
   const { supabase, userId } = await authed();
   const recipient = String(formData.get('$recipient'));
   const d = parsed.data;
+  const coRaw = String(formData.get('co_recipient_id') ?? '');
+  const co = z.string().uuid().safeParse(coRaw).success && coRaw !== recipient ? coRaw : null;
   const { error } = await supabase.from('items').insert({
-    recipient_id: recipient, created_by: userId, origin: 'giver',
+    recipient_id: recipient, co_recipient_id: co, created_by: userId, origin: 'giver',
     title: d.title, url: d.url ?? null, price_max: d.price_max ?? null, description: d.description ?? null,
   });
   if (error) return { errors: { _: 'Nem sikerült menteni.' } };
   revalidatePath(`/szemely/${recipient}`);
-  return { ok: true, message: 'Titkos ötlet elmentve.' };
+  if (co) revalidatePath(`/szemely/${co}`);
+  return { ok: true, message: co ? 'Páros ajándék elmentve, mindkettejük profilján látszik.' : 'Titkos ötlet elmentve.' };
 }
 
 const noteSchema = z.object({

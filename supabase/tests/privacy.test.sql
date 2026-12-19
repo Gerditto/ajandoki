@@ -473,4 +473,61 @@ do $$ begin
 end $$;
 reset role;
 
+-- ---- Páros ajándék: mindkét profilon látszik, de a két érintett nem látja ----
+select pg_temp.login(:'bela'); set role authenticated;
+select create_invite((select id from groups where name = 'Család')) as fam2 \gset
+reset role;
+select pg_temp.login(:'eva'); set role authenticated; select join_group(:'fam2'); reset role;
+select pg_temp.login(:'bela'); set role authenticated;
+insert into items (recipient_id, co_recipient_id, created_by, origin, title)
+  values (:'anna', :'eva', :'bela', 'giver', 'Közös wellness hétvége') returning id as joint \gset
+do $$ declare
+  g uuid := (select id from groups where name = 'Család');
+  eva uuid := '00000000-0000-0000-0000-0000000000e5';
+  dani uuid := '00000000-0000-0000-0000-0000000000d4';
+begin
+  assert exists (select 1 from gift_status_for(eva) s join items i on i.id = s.item_id where i.title = 'Közös wellness hétvége'),
+    'FAIL: páros ajándék nem látszik a társcímzett oldalán';
+  assert (select open_count from group_idea_counts(g) where recipient_id = eva) >= 1,
+    'FAIL: páros ajándék nem számít a társcímzettnél';
+  begin
+    insert into items (recipient_id, co_recipient_id, created_by, origin, title)
+      values ('00000000-0000-0000-0000-0000000000a1', dani, auth.uid(), 'giver', 'Tilos');
+    raise exception 'FAIL: kívülálló társcímzett megadható';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+select pg_temp.login(:'eva'); set role authenticated;
+do $$ declare
+  g uuid := (select id from groups where name = 'Család');
+  anna uuid := '00000000-0000-0000-0000-0000000000a1';
+begin
+  assert not exists (select 1 from items where title = 'Közös wellness hétvége'), 'FAIL: a társcímzett látja a páros ajándékot';
+  assert not exists (select 1 from gift_status_for(anna) s
+                     where s.item_id = (select id from items where title = 'Közös wellness hétvége')), 'FAIL: (lehetetlen)';
+  assert (select count(*) from gift_status_for(anna)) = (select count(*) from items where recipient_id = anna and archived_at is null),
+    'FAIL: a társcímzett státuszt kap a páros ajándékról';
+  assert not exists (select 1 from gift_status_for(auth.uid())), 'FAIL: saját státuszok láthatók';
+  begin
+    insert into items (recipient_id, co_recipient_id, created_by, origin, title)
+      values (auth.uid(), anna, auth.uid(), 'owner', 'Saját páros');
+    raise exception 'FAIL: saját kívánsághoz társcímzett adható';
+  exception when check_violation or insufficient_privilege then null;
+  end;
+end $$;
+select reserve_item(:'joint') as eva_try \gset
+reset role;
+select :'eva_try' = 'not_found' as ok \gset
+\if :ok
+\else
+  \echo 'FAIL: a társcímzett lefoglalhatta a páros ajándékot'
+  \quit 1
+\endif
+select pg_temp.login(:'anna'); set role authenticated;
+do $$ begin
+  assert not exists (select 1 from items where title = 'Közös wellness hétvége'), 'FAIL: a címzett látja a páros ajándékot';
+end $$;
+reset role;
+
 \echo 'OK: minden titkossági teszt sikeres'

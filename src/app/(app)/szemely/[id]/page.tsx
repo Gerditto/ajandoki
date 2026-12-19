@@ -33,18 +33,19 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/s
     memberEmail = data.user?.email ?? null;
   } catch { /* hiányzó kulcs: nem mutatjuk */ }
 
-  const [{ data: details }, { data: items }, { data: statuses }, { data: myMarks }, { data: notes }, { data: theirGroups }] =
+  const [{ data: details }, { data: items }, { data: statuses }, { data: myMarks }, { data: notes }, { data: theirGroups }, { data: myGroups }] =
     await Promise.all([
       supabase.from('profile_details').select('key, value').eq('profile_id', id),
       supabase.from('items')
-        .select('id, origin, created_by, title, url, price_min, price_max, priority, size, color, substitutable, description')
-        .eq('recipient_id', id).is('archived_at', null)
+        .select('id, origin, created_by, recipient_id, co_recipient_id, title, url, price_min, price_max, priority, size, color, substitutable, description')
+        .or(`recipient_id.eq.${id},co_recipient_id.eq.${id}`).is('archived_at', null)
         .order('origin').order('priority', { ascending: false }),
       supabase.rpc('gift_status_for', { p_recipient: id }),
       supabase.from('item_marks').select('item_id').eq('giver_id', user.id),
       supabase.from('secret_notes').select('id, body, created_at, author_id, groups(name)').eq('recipient_id', id)
         .order('created_at', { ascending: false }).limit(50),
       supabase.from('group_members').select('group_id, groups(name)').eq('profile_id', id),
+      supabase.from('group_members').select('group_id').eq('profile_id', user.id),
     ]);
 
   const statusBy = new Map<string, Status>(((statuses ?? []) as Status[]).map((s) => [s.item_id, s]));
@@ -53,12 +54,28 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/s
 
   // Nevek a foglalókhoz, ötletgazdákhoz, megjegyzésírókhoz (csak akiket az RLS amúgy is mutat)
   const ids = new Set<string>();
-  items?.forEach((i) => i.origin !== 'owner' && ids.add(i.created_by));
+  items?.forEach((i) => {
+    if (i.origin !== 'owner') ids.add(i.created_by);
+    ids.add(i.recipient_id);
+    if (i.co_recipient_id) ids.add(i.co_recipient_id);
+  });
   notes?.forEach((n) => ids.add(n.author_id));
   const { data: names } = ids.size
     ? await supabase.from('profiles').select('id, display_name').in('id', [...ids])
     : { data: [] as { id: string; display_name: string }[] };
   const nameOf = (pid: string) => (pid === user.id ? 'te' : names?.find((n) => n.id === pid)?.display_name ?? 'valaki');
+
+  // Páros ajándékhoz választható társcímzettek: akikkel közös csoportban vagyok
+  // (rajtam és a mostani címzetten kívül).
+  const myGroupIds = (myGroups ?? []).map((g) => g.group_id);
+  const { data: mates } = myGroupIds.length
+    ? await supabase.from('group_members').select('profile_id, profiles(display_name)').in('group_id', myGroupIds)
+    : { data: [] as { profile_id: string; profiles: unknown }[] };
+  const partnerOptions = [...new Map((mates ?? [])
+    .filter((m) => m.profile_id !== user.id && m.profile_id !== id)
+    .map((m) => [m.profile_id, (m.profiles as unknown as { display_name: string } | null)?.display_name ?? 'valaki'])).entries()]
+    .map(([pid, name]) => ({ id: pid, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'hu'));
 
   const hasOwnList = items?.some((i) => i.origin === 'owner') ?? false;
   const hiddenCount = items?.filter((i) => marked.has(i.id)).length ?? 0;
@@ -107,6 +124,11 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/s
                           ].filter(Boolean).join(' · ')}
                         </p>
                         {it.description && <p className="mt-1 text-sm">{it.description}</p>}
+                        {it.co_recipient_id && (
+                          <p className="mt-1 text-sm font-medium text-secret">
+                            👫 Páros ajándék: {nameOf(it.recipient_id)} és {nameOf(it.co_recipient_id)}
+                          </p>
+                        )}
                       </div>
                       {it.origin !== 'owner' && <SecretBadge>titkos ötlet · {nameOf(it.created_by)}</SecretBadge>}
                     </div>
@@ -179,7 +201,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/s
         <div className="grid gap-8 md:grid-cols-2">
           <section className="flex flex-col gap-3">
             <h2 className="font-display text-xl">Új titkos ötlet</h2>
-            <SecretIdeaForm recipientId={id} />
+            <SecretIdeaForm recipientId={id} recipientName={person.display_name} partners={partnerOptions} />
           </section>
           <section className="flex flex-col gap-3">
             <h2 className="font-display text-xl">Egyeztetés a többiekkel</h2>

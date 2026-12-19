@@ -27,11 +27,12 @@ export default async function TodayPage({ searchParams }: PageProps<'/ma'>) {
     // RLS: csak magunkat és a közös csoportok tagjait látjuk.
     supabase.from('profiles').select('id, display_name, birthday, nameday').neq('id', user.id),
     // Saját foglalásaim (RLS: csak a sajátomat látom).
-    supabase.from('reservations').select('id, status, recipient_id, expires_at, items(title)')
+    supabase.from('reservations').select('id, status, recipient_id, expires_at, items(title, co_recipient_id)')
       .eq('giver_id', user.id).in('status', ['reserved', 'ordered', 'arrived', 'wrapped', 'given'])
       .order('created_at', { ascending: false }),
   ]);
   const nameById = new Map((people ?? []).map((p) => [p.id, p.display_name]));
+  const coOf = (r: { items: unknown }) => (r.items as { co_recipient_id: string | null } | null)?.co_recipient_id ?? null;
   const openRes = (myRes ?? []).filter((r) => r.status === 'reserved');
   const boughtRes = (myRes ?? []).filter((r) => r.status !== 'reserved');
   const draws = (myDraws ?? [])
@@ -84,7 +85,8 @@ export default async function TodayPage({ searchParams }: PageProps<'/ma'>) {
                 <div>
                   <p className="font-medium">{(r.items as unknown as { title: string } | null)?.title ?? 'ajándék'}</p>
                   <p className="text-sm text-muted">
-                    <Link href={`/szemely/${r.recipient_id}`} className="underline">{nameById.get(r.recipient_id) ?? 'valaki'}</Link> részére
+                    <Link href={`/szemely/${r.recipient_id}`} className="underline">{nameById.get(r.recipient_id) ?? 'valaki'}</Link>
+                    {coOf(r) && <> és <Link href={`/szemely/${coOf(r)}`} className="underline">{nameById.get(coOf(r)!) ?? 'valaki'}</Link></>} részére
                     {r.expires_at && ` · lejár: ${new Date(r.expires_at).toLocaleDateString('hu-HU')}`}
                   </p>
                 </div>
@@ -116,7 +118,7 @@ export default async function TodayPage({ searchParams }: PageProps<'/ma'>) {
               <li key={r.id}>
                 <Card className="flex flex-wrap items-center justify-between gap-2 opacity-80">
                   <span className="text-sm">
-                    ✓ {(r.items as unknown as { title: string } | null)?.title ?? 'ajándék'} · {nameById.get(r.recipient_id) ?? 'valaki'}
+                    ✓ {(r.items as unknown as { title: string } | null)?.title ?? 'ajándék'} · {nameById.get(r.recipient_id) ?? 'valaki'}{coOf(r) && ` és ${nameById.get(coOf(r)!) ?? 'valaki'}`}
                   </span>
                   <form action={setReservationStatus}>
                     <input type="hidden" name="reservation_id" value={r.id} />
